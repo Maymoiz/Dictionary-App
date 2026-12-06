@@ -1,15 +1,20 @@
 import React from "react";
-import './images.css';
 
 export default function WordImages({ images }) {
+  if (!images || images.length === 0) return null;
   return (
-    <div className="WordImages md-6">
-      <h3>Related Images</h3>
-      <div className="image-grid ">
-        {images.map((image, index) => (
-          <img key={index} src={image.src.medium} alt={image.alt} />
+    <section className="WordImages">
+      <h3>Related images</h3>
+      <div className="image-grid">
+        {images.map((image) => (
+          <img
+            key={image.id}
+            src={image.src.medium}
+            alt={image.alt || "Related to the word"}
+            loading="lazy"
+          />
         ))}
       </div>
-    </div>
+    </section>
   );
 }

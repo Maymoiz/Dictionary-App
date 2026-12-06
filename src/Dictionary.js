@@ -1,71 +1,150 @@
-import React, { useState } from "react";
-import axios from "axios";
+import { useEffect, useRef, useState } from "react";
 import Meaning from "./Meaning";
 import Phonetic from "./Phonetic";
 import WordImages from "./WordImages";
-import './Dictionary.css';
 
-export default function Dictionary() {
-  const [keyword, setKeyword] = useState("");
-  const [result, setResult] = useState(null);
+const PEXELS_KEY = process.env.REACT_APP_PEXELS_KEY;
+const API = "https://api.dictionaryapi.dev/api/v2/entries/en/";
+
+const load = (key, fallback) => {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+export default function Dictionary({ defaultkeyword = "" }) {
+  const [query, setQuery] = useState("");
+  const [entry, setEntry] = useState(null);
+  const [status, setStatus] = useState("idle"); // idle | loading | error | done
   const [images, setImages] = useState([]);
+  const [recent, setRecent] = useState(() => load("recent", []));
+  const inputRef = useRef(null);
 
-  function handleKeywordChange(event) {
-    setKeyword(event.target.value);
+  useEffect(() => {
+    if (defaultkeyword) search(defaultkeyword);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "/" && document.activeElement !== inputRef.current) {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  async function fetchImages(term) {
+    if (!PEXELS_KEY) return setImages([]);
+    try {
+      const res = await fetch(
+        `https://api.pexels.com/v1/search?query=${encodeURIComponent(term)}&per_page=6`,
+        { headers: { Authorization: PEXELS_KEY } }
+      );
+      const data = await res.json();
+      setImages(data.photos || []);
+    } catch {
+      setImages([]);
+    }
   }
 
-  function handleResponse(response) {
-    setResult(response.data);
+  async function search(word) {
+    const term = word.trim().toLowerCase();
+    if (!term) return;
+    setQuery(term);
+    setStatus("loading");
+    setImages([]);
+    try {
+      const res = await fetch(API + encodeURIComponent(term));
+      if (!res.ok) throw new Error("not found");
+      const [data] = await res.json();
+      setEntry(data);
+      setStatus("done");
+      fetchImages(term);
+      const next = [term, ...recent.filter((w) => w !== term)].slice(0, 8);
+      setRecent(next);
+      localStorage.setItem("recent", JSON.stringify(next));
+    } catch {
+      setEntry(null);
+      setStatus("error");
+    }
   }
 
-  function handleImageResponse(response) {
-    setImages(response.data.photos);
-  }
-
-  function search(event) {
-    event.preventDefault();
-
-    // SheCodes Dictionary API
-    let dictionaryApiKey = "6b0de8c4f230fd2bf4t68daf5046oe9a";
-    let dictionaryUrl = `https://api.shecodes.io/dictionary/v1/define?word=${keyword}&key=${dictionaryApiKey}`;
-    axios.get(dictionaryUrl).then(handleResponse);
-
-    // Pexels Image API
-    let pexelsApiKey = "pxdpvrPEYhm98uq4FOxVeGe47bQWmqXp6OADlYuYh4jef5smcIBzur1E";
-    let pexelsUrl = `https://api.pexels.com/v1/search?query=${keyword}&per_page=5`;
-    axios
-      .get(pexelsUrl, {
-        headers: { Authorization: pexelsApiKey }
-      })
-      .then(handleImageResponse);
-  }
+  const phonetic =
+    entry?.phonetic || entry?.phonetics?.find((p) => p.text)?.text;
+  const audio = entry?.phonetics?.find((p) => p.audio)?.audio;
 
   return (
-    <div className="Dictionary">
-      <form onSubmit={search}>
+    <div>
+      <form
+        className="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          search(query);
+        }}
+      >
         <input
-          type="search"
-          autoFocus={true}
-          value={keyword}
-          onChange={handleKeywordChange}
+          ref={inputRef}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search a word…  ( press / )"
+          aria-label="Search a word"
+          autoFocus
         />
         <button type="submit">Search</button>
       </form>
 
-      {result && (
-        <div className="Results">
-          <h2>{result.word}</h2>
-          <Phonetic
-            phonetic={result.phonetic}
-            audio={result.phonetics?.find(p => p.audio)?.audio}
-          />
-          {result.meanings.map((meaning, index) => (
-            <Meaning key={index} meaning={meaning} />
+      {recent.length > 0 && (
+        <div className="chips">
+          {recent.map((w) => (
+            <button key={w} className="chip" onClick={() => search(w)}>
+              {w}
+            </button>
           ))}
+          <button
+            className="chip clear"
+            onClick={() => {
+              setRecent([]);
+              localStorage.removeItem("recent");
+            }}
+          >
+            Clear
+          </button>
         </div>
       )}
 
-      {images.length > 0 && <WordImages images={images} />}
+      {status === "idle" && (
+        <p className="hint">Look up any English word to see meanings, examples and synonyms.</p>
+      )}
+
+      {status === "loading" && (
+        <div className="card skeleton" aria-busy="true">
+          <div /><div /><div />
+        </div>
+      )}
+
+      {status === "error" && (
+        <div className="card empty">
+          <h2>No results for “{query}”</h2>
+          <p>Check the spelling or try a different word.</p>
+        </div>
+      )}
+
+      {status === "done" && entry && (
+        <article className="card">
+          <h2 className="word">{entry.word}</h2>
+          <Phonetic phonetic={phonetic} audio={audio} />
+
+          {entry.meanings.map((m) => (
+            <Meaning key={m.partOfSpeech} meaning={m} onSearch={search} />
+          ))}
+          <WordImages images={images} />
+        </article>
+      )}
     </div>
   );
 }

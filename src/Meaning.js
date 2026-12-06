@@ -1,20 +1,33 @@
-// Meaning.js
 import React from "react";
+import Definition from "./Definition";
 
-export default function Meaning({ meaning }) {
+function Chips({ label, words, onSearch }) {
+  if (!words || words.length === 0) return null;
   return (
-    <div className="Meaning">
-      <h3>{meaning.partOfSpeech}</h3>
-      <p><strong>Definition:</strong> {meaning.definition}</p>
-      {meaning.example && (
-        <p><strong>Example:</strong> <em>{meaning.example}</em></p>
-      )}
-      {meaning.synonyms && meaning.synonyms.length > 0 && (
-        <p><strong>Synonyms:</strong> {meaning.synonyms.join(", ")}</p>
-      )}
-      {meaning.antonyms && meaning.antonyms.length > 0 && (
-        <p><strong>Antonyms:</strong> {meaning.antonyms.join(", ")}</p>
-      )}
+    <div className="chips">
+      <span className="words-label">{label}</span>
+      {words.slice(0, 8).map((w) => (
+        <button key={w} className="chip" onClick={() => onSearch(w)}>
+          {w}
+        </button>
+      ))}
     </div>
+  );
+}
+
+export default function Meaning({ meaning, onSearch }) {
+  return (
+    <section className="Meaning">
+      <h3>{meaning.partOfSpeech}</h3>
+      <ol>
+        {meaning.definitions.slice(0, 4).map((d, i) => (
+          <li key={i}>
+            <Definition definition={d} onSearch={onSearch} />
+          </li>
+        ))}
+      </ol>
+      <Chips label="Synonyms" words={meaning.synonyms} onSearch={onSearch} />
+      <Chips label="Antonyms" words={meaning.antonyms} onSearch={onSearch} />
+    </section>
   );
 }
